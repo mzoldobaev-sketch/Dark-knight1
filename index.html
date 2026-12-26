@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Пепельный рыцарь</title>
+<meta name="claude:search" content="Мини-игра в стиле тёмного фэнтези: рыцарь отбивается от нечисти. Вид от третьего лица в 2.5D. Игрок тянет пальцем, удары наносятся сами, за золото усиливается меч и лечится здоровье.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0}
+body{background:#17131f;color:#d9d2c3;font:16px Georgia,serif;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none}
+#top,#bar{display:flex;gap:8px;justify-content:space-between;padding:10px}
+canvas{flex:1;min-height:0;width:100%;touch-action:none;background:#211b2b}
+button{flex:1;font:inherit;padding:12px;background:#3a2638;color:#f0e6cf;border:1px solid #a8843f;border-radius:4px}
+</style>
+</head>
+<body>
+<div id="top"><span id="hp"></span><span id="wave"></span><span id="gold"></span></div>
+<canvas id="c"></canvas>
+<div id="bar"><button id="sw"></button><button id="heal">Лечение: 15 золота</button></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),$=i=>document.getElementById(i);
+let W,H,p,foes,trees,gold,wave,dmg,cost,cd,swing,over,start,mx,mz,last;
+function size(){W=c.width=c.clientWidth;H=c.height=c.clientHeight}
+function reset(){size();p={x:0,z:0,hp:100};gold=0;wave=0;dmg=1;cost=10;cd=0;swing=0;over=false;start=null;mx=mz=0;foes=[];
+trees=[];for(let i=0;i<26;i++)trees.push({x:(i%2?1:-1)*(260+Math.random()*160),z:i*40});next();ui()}
+function next(){wave++;for(let i=0;i<2+wave;i++)foes.push({x:Math.random()*400-200,z:p.z+300+Math.random()*350,hp:1+Math.floor(wave/3),v:30+wave*3+Math.random()*15})}
+function ui(){$('hp').textContent='Здоровье '+Math.ceil(p.hp);$('wave').textContent='Волна '+wave;$('gold').textContent='Золото '+gold;$('sw').textContent='Меч +1: '+cost+' золота'}
+c.onpointerdown=e=>{if(over){reset();return}c.setPointerCapture(e.pointerId);start={x:e.clientX,y:e.clientY}};
+c.onpointermove=e=>{if(!start)return;const dx=e.clientX-start.x,dy=e.clientY-start.y,l=Math.max(40,Math.hypot(dx,dy));mx=dx/l;mz=-dy/l};
+c.onpointerup=c.onpointercancel=()=>{start=null;mx=mz=0};
+$('sw').onclick=()=>{if(!over&&gold>=cost){gold-=cost;dmg++;cost+=10;ui()}};
+$('heal').onclick=()=>{if(!over&&gold>=15&&p.hp<100){gold-=15;p.hp=Math.min(100,p.hp+35);ui()}};
+function proj(o){const F=Math.min(W,H),d=o.z-p.z+200;if(d<60)return null;const s=F/d;return{x:W/2+(o.x-p.x*.8)*s,y:H*.28+H*.44*200/d,s,d}}
+function box(a,b,w,h,col){x.fillStyle=col;x.fillRect(a,b,w,h)}
+function oval(a,b,rx,ry,col){x.fillStyle=col;x.beginPath();x.ellipse(a,b,rx,ry,0,0,7);x.fill()}
+function tri(a,b,w,h,col){x.fillStyle=col;x.beginPath();x.moveTo(a-w,b);x.lineTo(a,b-h);x.lineTo(a+w,b);x.fill()}
+function draw(o){const q=proj(o);if(!q)return;x.save();x.translate(q.x,q.y);x.scale(q.s,q.s);
+oval(0,0,18,6,'rgba(0,0,0,.45)');
+if(o===p){if(swing>0){x.strokeStyle='#f3d58a';x.lineWidth=5;x.beginPath();x.ellipse(0,-20,55,24,0,3.3,6.1);x.stroke()}
+box(-9,-14,7,14,'#4b5060');box(2,-14,7,14,'#4b5060');tri(0,-8,20,46,'#6e2331');box(-10,-40,20,14,'#8b93a6');oval(0,-45,9,9,'#aab2c4');box(16,-52,4,32,'#e8dfc8');box(12,-24,12,4,'#a8843f')}
+else if(o.v){tri(0,0,15,40,'#4f6b40');oval(0,-36,10,9,'#6d8a55');oval(-4,-37,2,2,'#ff5a3c');oval(4,-37,2,2,'#ff5a3c')}
+else{box(-4,-30,8,30,'#0f0c14');tri(0,-22,28,70,'#14111b');tri(0,-52,20,55,'#1a1623')}
+x.restore()}
+function loop(t){
+const d=Math.min((t-(last||t))/1000,.05);last=t;
+if(!over){
+p.x=Math.max(-220,Math.min(220,p.x+mx*150*d));p.z+=mz*150*d;
+cd-=d;swing-=d;
+for(const f of foes){const dx=p.x-f.x,dz=p.z-f.z,l=Math.hypot(dx,dz)||1;if(l>25){f.x+=dx/l*f.v*d;f.z+=dz/l*f.v*d}else p.hp-=12*d}
+const near=f=>Math.hypot(f.x-p.x,f.z-p.z)<65;
+if(cd<=0&&foes.some(near)){cd=.6;swing=.18;for(const f of foes)if(near(f))f.hp-=dmg}
+const n=foes.length;foes=foes.filter(f=>f.hp>0);gold+=(n-foes.length)*3;
+for(const tr of trees){if(tr.z<p.z-140)tr.z+=1040;else if(tr.z>p.z+900)tr.z-=1040}
+if(p.hp<=0){p.hp=0;over=true}else if(!foes.length)next();
+ui()}
+const hz=H*.28;box(0,0,W,hz+H*.1,'#2a1f38');oval(W*.75,hz*.5,26,26,'#d8c9a8');
+for(let i=0;i<9;i++)tri(i*W/8,hz+H*.1,W/10,H*.1+(i%3)*18,'#1b1526');
+box(0,hz+H*.1,W,H,'#2c2a26');
+for(let z=Math.floor(p.z/80)*80-80;z<p.z+900;z+=80){const q=proj({x:0,z});if(q&&q.y>hz+H*.1)box(0,q.y,W,Math.max(1,q.s*3),'#37332c')}
+[...trees,...foes,p].sort((a,b)=>b.z-a.z).forEach(draw);
+if(over){box(0,0,W,H,'rgba(0,0,0,.6)');x.fillStyle='#f0e6cf';x.textAlign='center';x.font='22px Georgia';x.fillText('Рыцарь пал на волне '+wave,W/2,H/2-10);x.font='16px Georgia';x.fillText('Коснись, чтобы начать заново',W/2,H/2+22)}
+requestAnimationFrame(loop)}
+onresize=size;
+reset();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
